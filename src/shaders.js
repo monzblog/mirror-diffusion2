@@ -1,11 +1,13 @@
 /* ============================================================
-   リキッドユニバース — GLSL シェーダー
-   割れた液晶界面が、液体のように終わりなく変容する。
-   - ドメインワープによる流体のうねり (liquid)
-   - 流れに乗って再編する亀裂網 (Voronoi cracks)
-   - 薄膜干渉=液晶スペクトルの虹彩 (thin-film iridescence)
-   - 破断線での色分散 (chromatic refraction)
-   - テトラレンマの相 (有/無/亦有亦無/非有非無) による相転移
+   リキッドユニバース — GLSL シェーダー (実物準拠 v2)
+   実機写真より:
+   - 黒地の中の「縦長のLEDの柱」一本
+   - 流体が吸い込まれる渦=ブラックホールが縦に連なる
+   - 花/葉/宇宙がモーフするような絵画的マーブル
+   - きらめく星点 (sparkle)
+   - 縦軸の左右対称 (万華鏡/ロールシャッハ)
+   - LEDドットの粒状感
+   - 宝石色 (マゼンタ宇宙/緑の植物/紫星雲/暗い花/虹) がゆっくり遷移
    WebGL2 / GLSL ES 3.00
    ============================================================ */
 
@@ -20,178 +22,177 @@ out vec4 fragColor;
 
 uniform vec2  u_res;
 uniform float u_time;
-uniform vec2  u_mouse;     // -1..1, 中心0
+uniform vec2  u_mouse;     // -1..1
 uniform float u_speed;     // 流速
-uniform float u_crack;     // 亀裂の強さ
-uniform float u_irid;      // 虹彩の量
-uniform float u_warp;      // 液体のうねり
-uniform float u_scale;     // 空間スケール(密度)
-uniform float u_phase;     // 0..1 テトラレンマ相 (1:有 / 0:無)
+uniform float u_swirl;     // 渦の強さ
+uniform float u_irid;      // 発色
+uniform float u_warp;      // マーブルのうねり
+uniform float u_mirror;    // 0..1 縦軸対称
+uniform float u_pillar;    // 柱の半幅(画面高基準)
+uniform float u_led;       // LEDドット 0/1
+uniform float u_phase;     // 0..1 テトラレンマ相
 uniform float u_seed;      // 宇宙のシード
 
-#define PI 6.28318530718
+#define TAU 6.28318530718
 
 // ---------------- hash / noise ----------------
-vec2 hash2(vec2 p){
-  p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
-  return fract(sin(p + u_seed) * 43758.5453);
-}
 float hash1(vec2 p){
-  return fract(sin(dot(p, vec2(127.1, 311.7)) + u_seed) * 43758.5453);
+  return fract(sin(dot(p, vec2(127.1, 311.7)) + u_seed*1.7) * 43758.5453);
 }
-
-// value noise + 微分なしの滑らかな補間
 float vnoise(vec2 p){
   vec2 i = floor(p), f = fract(p);
   vec2 u = f*f*(3.0-2.0*f);
-  float a = hash1(i);
-  float b = hash1(i+vec2(1,0));
-  float c = hash1(i+vec2(0,1));
-  float d = hash1(i+vec2(1,1));
+  float a=hash1(i), b=hash1(i+vec2(1,0)), c=hash1(i+vec2(0,1)), d=hash1(i+vec2(1,1));
   return mix(mix(a,b,u.x), mix(c,d,u.x), u.y);
 }
-
 float fbm(vec2 p){
-  float v = 0.0, a = 0.5;
-  mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
-  for(int i=0;i<5;i++){
-    v += a * vnoise(p);
-    p = m * p;
-    a *= 0.5;
-  }
+  float v=0.0, a=0.55;
+  mat2 m=mat2(1.6,1.2,-1.2,1.6);
+  for(int i=0;i<6;i++){ v+=a*vnoise(p); p=m*p; a*=0.5; }
   return v;
 }
 
-// 液体のドメインワープ (Inigo Quilez 流): 場が自分自身を歪める
-vec2 flowField(vec2 p, float t, out float den){
-  vec2 q = vec2(fbm(p + vec2(0.0, 0.0) + 0.10*t),
-                fbm(p + vec2(5.2, 1.3) - 0.11*t));
-  vec2 r = vec2(fbm(p + 3.5*q + vec2(1.7, 9.2) + 0.13*t),
-                fbm(p + 3.5*q + vec2(8.3, 2.8) - 0.09*t));
-  den = fbm(p + 4.0*r);             // 厚み/濃度の場
-  return p + u_warp * (0.55*q + 0.45*r);
-}
-
-// ---------------- Voronoi (割れた界面) ----------------
-// F1, F2 と最近セルの種を返す。edge = F2-F1 が小さいほど破断線。
-struct Vor { float f1; float f2; vec2 cell; vec2 toPoint; };
-Vor voronoi(vec2 x, float t){
-  vec2 n = floor(x);
-  vec2 f = fract(x);
-  Vor o; o.f1 = 8.0; o.f2 = 8.0; o.cell = vec2(0.0); o.toPoint = vec2(0.0);
-  for(int j=-1;j<=1;j++)
-  for(int i=-1;i<=1;i++){
-    vec2 g = vec2(float(i), float(j));
-    vec2 rnd = hash2(n + g);
-    // セル点をゆっくり動かす → 亀裂が生き物のように再編
-    vec2 p = g + 0.5 + 0.42*sin(0.6*t + PI*rnd);
-    vec2 d = p - f;
-    float dist = dot(d, d);
-    if(dist < o.f1){
-      o.f2 = o.f1; o.f1 = dist;
-      o.cell = n + g; o.toPoint = d;
-    } else if(dist < o.f2){
-      o.f2 = dist;
-    }
+// ---------------- 宝石色パレット (5つの相をモーフ) ----------------
+vec3 palAt(int i, float t){
+  vec3 a,b,c,d;
+  if(i==0){      // 宇宙のマゼンタ/青
+    a=vec3(0.14,0.05,0.20); b=vec3(0.55,0.28,0.42); c=vec3(1.0,1.0,1.0); d=vec3(0.00,0.12,0.32);
+  } else if(i==1){ // 植物の緑/青
+    a=vec3(0.10,0.17,0.13); b=vec3(0.32,0.42,0.30); c=vec3(1.0,1.0,1.0); d=vec3(0.25,0.05,0.55);
+  } else if(i==2){ // 紫の星雲
+    a=vec3(0.17,0.12,0.26); b=vec3(0.42,0.30,0.52); c=vec3(1.0,1.0,1.0); d=vec3(0.10,0.20,0.40);
+  } else if(i==3){ // 暗い花の菫色
+    a=vec3(0.12,0.06,0.16); b=vec3(0.48,0.24,0.52); c=vec3(1.0,1.0,1.1); d=vec3(0.00,0.10,0.24);
+  } else {        // 虹彩 (深いシアン/マゼンタ/金。オレンジに寄りすぎない)
+    a=vec3(0.28,0.22,0.34); b=vec3(0.42,0.36,0.46); c=vec3(1.0,1.0,1.0); d=vec3(0.55,0.18,0.92);
   }
-  o.f1 = sqrt(o.f1); o.f2 = sqrt(o.f2);
-  return o;
+  return clamp(a + b*cos(TAU*(c*t + d)), 0.0, 1.0);
+}
+vec3 mood(float m, float t){
+  m = mod(m, 5.0);
+  int i = int(floor(m));
+  int j = int(mod(float(i)+1.0, 5.0));
+  float f = smoothstep(0.0, 1.0, fract(m));
+  return mix(palAt(i,t), palAt(j,t), f);
 }
 
-// ---------------- 虹彩 (薄膜干渉 / 液晶スペクトル) ----------------
-vec3 iridescent(float t){
-  // 複数の余弦層を重ね、マゼンタ-シアン-ゴールドの油膜的スペクトルに
-  vec3 a = 0.5 + 0.5*cos(PI*(t + vec3(0.00, 0.12, 0.24)) + vec3(0.0, 1.8, 3.6));
-  vec3 b = 0.5 + 0.5*cos(PI*(2.0*t + vec3(0.0, 0.20, 0.45)) + vec3(0.8, 2.6, 5.0));
-  return mix(a, b, 0.45);
-}
-
-// 薄暗い計算機自然の地色 (深い藍〜紫)
-vec3 baseTint(float h){
-  vec3 c1 = vec3(0.02, 0.03, 0.08);   // 深海の藍
-  vec3 c2 = vec3(0.06, 0.02, 0.12);   // 紫
-  vec3 c3 = vec3(0.01, 0.05, 0.09);   // 翠がかった藍
-  return mix(mix(c1, c2, h), c3, h*h);
-}
+mat2 rot(float a){ float s=sin(a), c=cos(a); return mat2(c,-s,s,c); }
 
 void main(){
-  vec2 uv = (gl_FragCoord.xy - 0.5*u_res) / u_res.y;
+  vec2 res = u_res;
+  float aspect = res.x / res.y;
+  // 画面座標 (高さ基準, 中心0)
+  vec2 P = vec2((gl_FragCoord.x/res.x - 0.5)*aspect, (gl_FragCoord.y/res.y - 0.5));
+
+  // --- 縦柱マスク (黒地に一本の柱) ---
+  float halfW = u_pillar;
+  float soft = 0.006;
+  float inside = smoothstep(halfW+soft, halfW-soft, abs(P.x));
+  if(inside <= 0.0015){ fragColor = vec4(0.0,0.0,0.0,1.0); return; }
+
   float t = u_time * u_speed;
 
-  // マウス/タッチで宇宙がわずかに引き寄せられる
-  uv += 0.10 * u_mouse;
+  // 柱内の作品座標 (縦長)。x:-1..1, y:幅基準で縦に長い
+  vec2 uv = P / halfW;
+  uv += 0.05 * u_mouse;
 
-  vec2 p = uv * (1.6 * u_scale);
+  // 縦軸対称 (万華鏡/ロールシャッハ)
+  uv.x = mix(uv.x, abs(uv.x), clamp(u_mirror,0.0,1.0));
 
-  // --- 液体の場 ---
-  float den;
-  vec2 fp = flowField(p, t, den);          // ワープ後の座標
-  float flowMag = length(fp - p);          // うねりの強さ
+  // --- 渦(ブラックホール)の中心: 縦に連なり、ゆっくり漂う ---
+  vec2 c0 = vec2(0.08*sin(t*0.30),          -2.05 + 0.28*sin(t*0.21));
+  vec2 c1 = vec2(-0.12*sin(t*0.25+1.0),      0.00 + 0.40*sin(t*0.17+2.0));
+  vec2 c2 = vec2(0.14*sin(t*0.20+2.0),       2.05 + 0.30*sin(t*0.23+4.0));
+  vec2 cen[3]; cen[0]=c0; cen[1]=c1; cen[2]=c2;
+  float dir[3]; dir[0]=1.0; dir[1]=-1.0; dir[2]=1.0;
 
-  // --- 割れた界面: 流れに乗って再編する亀裂網 ---
-  Vor v = voronoi(fp * 1.25, t);
-  float edge = v.f2 - v.f1;                 // 破断線までの距離
-  float cellSeed = hash1(v.cell);
+  // 渦による回転ワープ + 黒孔コア + 降着リング
+  vec2 w = uv;
+  float core = 1.0;     // ブラックホール(0で黒)
+  float accret = 0.0;   // 縁の発光
+  float cr = 0.30 + 0.10*u_swirl;   // 黒孔の半径(柱半幅基準)
+  for(int k=0;k<3;k++){
+    vec2 c = cen[k];
+    vec2 d = uv - c;
+    float r = length(d);
+    // 渦巻きの回転ワープ: 中心へ向かうほど強く巻き込む (螺旋の腕)
+    float ang = dir[k] * u_swirl * (3.0*exp(-r*1.25) + 0.55/(r+0.32));
+    vec2 dw = w - c;
+    w = c + rot(ang) * dw;
+    // 黒孔: 中心は黒く抜け、縁に細い降着光のリング
+    core *= smoothstep(cr*0.68, cr*1.12, r);
+    accret += smoothstep(cr*1.85, cr*1.12, r) * smoothstep(cr*0.92, cr*1.12, r);
+  }
 
-  // 破断線の発光 (薄く鋭い線。bloom風の柔らかい裾を加算)
-  float crackCore = 1.0 - smoothstep(0.0, 0.045, edge);
-  float crackGlow = 1.0 - smoothstep(0.0, 0.30, edge);
-  float crack = (crackCore + 0.35*crackGlow) * u_crack;
+  // --- 絵画的マーブル (ドメインワープした fbm) ---
+  vec2 m = w * 1.7;
+  float f1 = fbm(m + vec2(0.0, 0.10*t));
+  float f2 = fbm(m + vec2(5.2, 1.3) - 0.08*t);
+  vec2 wq = vec2(f1, f2) - 0.5;
+  m += u_warp * 1.6 * wq;
+  float base = fbm(m*1.25 + 2.5*wq + 0.05*t);
+  float det  = fbm(m*3.6 - 0.04*t);
+  float fine = fbm(m*8.0 + 0.02*t);
 
-  // --- 光学的厚みの場 (虹彩の位相を駆動) ---
-  float optical = den*1.6 + cellSeed*0.8 + flowMag*1.4
-                + 0.15*t + 0.6*v.f1;
+  // 色相を駆動するスカラー
+  float tv = base*0.85 + det*0.30 + fine*0.12 + 0.12*length(w);
 
-  // 破断線での色分散: R/G/B を少しずらしてサンプル → 虹の屈折
-  float disp = 0.12 * (crackCore + flowMag);
-  vec3 irid = vec3(
-    iridescent(optical - disp).r,
-    iridescent(optical).g,
-    iridescent(optical + disp).b
-  );
-  irid = mix(vec3(dot(irid, vec3(0.33))), irid, 0.6 + 0.7*u_irid);
+  // 相をゆっくり巡るムード
+  float moodIdx = u_seed*0.27 + t*0.025 + 0.5*base;
+  vec3 col = mood(moodIdx, tv);
 
-  // --- 合成 ---
-  float h = clamp(den, 0.0, 1.0);
-  vec3 col = baseTint(h);
+  // 明暗(厚み)とハイライト
+  float lum = base*0.7 + det*0.3;
+  col *= 0.45 + 0.9*lum;
+  col += mood(moodIdx+0.7, fine) * pow(max(det,0.0),2.0) * 0.5;   // 上層の光
 
-  // 各シャード(破片)の内部に弱い自発光 → 液晶セルの明滅
-  float shard = 0.5 + 0.5*sin(PI*cellSeed + 1.7*t + 6.0*v.f1);
-  col += irid * (0.10 + 0.16*shard) * (0.4 + 0.9*u_irid);
+  // 流れに沿う繊維(渦の腕/葉脈/花弁の筋)
+  float vein = pow(1.0 - abs(2.0*fract(base*4.0 + det*1.5) - 1.0), 10.0);
+  col += mood(moodIdx+1.5, 0.9) * vein * 0.35 * (0.5+0.7*u_irid);
 
-  // セル内部のグラデーション(屈折面の濃淡)
-  col += irid * smoothstep(0.9, 0.0, v.f1) * 0.18;
+  // --- 星のきらめき ---
+  float spark = 0.0;
+  for(int s=0;s<2;s++){
+    float sc = 20.0 + 16.0*float(s);
+    vec2 g = floor(w*sc);
+    float h = hash1(g + 13.0*float(s));
+    if(h > 0.972){
+      vec2 cp = fract(w*sc) - 0.5;
+      float tw = 0.45 + 0.55*sin(t*2.6 + h*40.0);
+      spark += smoothstep(0.42, 0.0, length(cp)) * tw;
+    }
+  }
+  col += vec3(1.0, 0.97, 1.0) * spark * (0.7 + 0.5*lum);
 
-  // 破断線: 白熱した界面 + 虹の縁取り
-  vec3 crackCol = mix(vec3(0.9, 0.97, 1.0), irid, 0.55);
-  col += crackCol * crack * (0.9 + 0.6*shard);
+  // --- 黒孔と降着光 ---
+  col *= core;
+  col += vec3(0.75, 0.85, 1.0) * accret * (0.20 + 0.30*u_irid) * core;
 
-  // LED光場を横切る、ゆっくりとした発光の波
-  float sweep = 0.5 + 0.5*sin(0.35*t - 2.5*uv.x - 1.5*uv.y + 3.0*den);
-  col += irid * 0.05 * sweep * u_irid;
+  // 彩度コントロール
+  float g = dot(col, vec3(0.299,0.587,0.114));
+  col = mix(vec3(g), col, clamp(0.55 + 0.6*u_irid, 0.0, 1.6));
 
-  // --- テトラレンマの相転移 ---
-  // u_phase=1:有(記号が立ち上がる/高コントラスト)
-  // u_phase=0:無(痕跡だけが残る/減衰)
-  float presence = smoothstep(0.0, 1.0, u_phase);
-  col *= mix(0.35, 1.15, presence);                 // 明度の呼吸
-  col = mix(vec3(dot(col, vec3(0.299,0.587,0.114))), col, 0.55 + 0.45*presence); // 彩度
-  // 「無」の相では破断線が痕跡(パリンプセスト)として淡く残る
-  col += crackGlow * u_crack * 0.04 * (1.0 - presence);
+  // --- テトラレンマの相転移 (明度/彩度の呼吸) ---
+  float presence = smoothstep(0.0,1.0,u_phase);
+  col *= mix(0.45, 1.12, presence);
+  col = mix(vec3(dot(col,vec3(0.299,0.587,0.114))), col, 0.6+0.4*presence);
 
-  // --- 仕上げ ---
-  // 微かなフィルムグレイン
-  float grain = (hash1(gl_FragCoord.xy + fract(u_time)) - 0.5) * 0.025;
-  col += grain;
+  // --- LEDドットの粒状感 ---
+  if(u_led > 0.5){
+    float ledPx = max(2.5, res.y/190.0);
+    vec2 gd = fract(gl_FragCoord.xy/ledPx) - 0.5;
+    float dotm = smoothstep(0.58, 0.20, length(gd));
+    col *= mix(0.64, 1.05, dotm);
+  }
 
-  // 周辺減光 (鏡の間の奥行き)
-  float vig = smoothstep(1.35, 0.25, length(uv));
-  col *= 0.55 + 0.45*vig;
+  // 柱の上下フェードと縁
+  float yf = smoothstep(0.52, 0.40, abs(P.y));    // 上下端を少し締める
+  col *= inside * (0.6 + 0.4*yf);
 
-  // トーンマッピング (やわらかなハイライト圧縮) + わずかな持ち上げ
-  col = col / (col + vec3(0.85));
-  col = pow(col, vec3(0.86));
-  col += vec3(0.006, 0.008, 0.013);
+  // 仕上げ: トーンマップ + グレイン
+  col += (hash1(gl_FragCoord.xy + fract(u_time)) - 0.5) * 0.02;
+  col = col / (col + vec3(0.8));
+  col = pow(max(col,0.0), vec3(0.85));
 
   fragColor = vec4(col, 1.0);
 }

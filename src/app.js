@@ -50,14 +50,14 @@
   gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
   const U = {};
-  ["u_res","u_time","u_mouse","u_speed","u_crack","u_irid","u_warp","u_scale","u_phase","u_seed"]
+  ["u_res","u_time","u_mouse","u_speed","u_swirl","u_irid","u_warp","u_mirror","u_pillar","u_led","u_phase","u_seed"]
     .forEach(n => U[n] = gl.getUniformLocation(prog, n));
 
   // ---------- 状態 ----------
   const state = {
-    speed: 0.55, crack: 0.85, irid: 1.0, warp: 1.0, scale: 1.5,
+    speed: 0.5, swirl: 1.0, irid: 1.0, warp: 1.0, mirror: 0.0, pillar: 0.16,
     quality: 1.0, seed: Math.random() * 1000,
-    glyphs: true, audio: false, auto: true, paused: false,
+    led: true, glyphs: false, audio: false, auto: true, paused: false,
     phase: 1.0,
   };
   // 自律変容: テトラレンマ相をゆっくり巡る (有→亦有亦無→無→非有非無→…)
@@ -111,6 +111,12 @@
       state.phase = STATES[i].p + (STATES[j].p - STATES[i].p) * ease;
       const lbl = f < 0.5 ? STATES[i].label : STATES[j].label;
       if (lbl !== curLabel){ curLabel = lbl; stateLabel.textContent = lbl; }
+
+      // 一部の相でのみ左右対称が立ち上がる(実物の万華鏡的フレームを再現)
+      const raw = Math.sin(phaseClock * 0.06 + 1.3);
+      const mv = Math.max(0, (raw - 0.55) / 0.4);   // 多くの時間は0、時折対称に
+      state.mirror = mv * mv;
+      $("mirror").value = state.mirror;
     }
 
     // マウス追従(慣性)
@@ -124,10 +130,12 @@
     gl.uniform1f(U.u_time, simTime);
     gl.uniform2f(U.u_mouse, mouse[0], mouse[1]);
     gl.uniform1f(U.u_speed, state.speed);
-    gl.uniform1f(U.u_crack, state.crack);
+    gl.uniform1f(U.u_swirl, state.swirl);
     gl.uniform1f(U.u_irid, state.irid);
     gl.uniform1f(U.u_warp, state.warp);
-    gl.uniform1f(U.u_scale, state.scale);
+    gl.uniform1f(U.u_mirror, state.mirror);
+    gl.uniform1f(U.u_pillar, state.pillar);
+    gl.uniform1f(U.u_led, state.led ? 1.0 : 0.0);
     gl.uniform1f(U.u_phase, state.phase);
     gl.uniform1f(U.u_seed, state.seed);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -150,14 +158,21 @@
     el.addEventListener("input", () => { state[key] = parseFloat(el.value); if (id === "quality") resize(); });
   }
   bindRange("speed", "speed");
-  bindRange("crack", "crack");
+  bindRange("swirl", "swirl");
   bindRange("irid", "irid");
   bindRange("warp", "warp");
-  bindRange("scale", "scale");
+  bindRange("mirror", "mirror");
+  bindRange("pillar", "pillar");
   bindRange("quality", "quality");
 
   function setToggle(btn, on){ btn.classList.toggle("on", on); }
 
+  GlyphLayer.setEnabled(state.glyphs);   // 既定は OFF (実物は記号を出さない)
+
+  $("btnLed").addEventListener("click", e => {
+    state.led = !state.led;
+    setToggle(e.currentTarget, state.led);
+  });
   $("btnGlyphs").addEventListener("click", e => {
     state.glyphs = !state.glyphs;
     GlyphLayer.setEnabled(state.glyphs);
@@ -224,6 +239,7 @@
       case "n": state.seed = Math.random() * 1000; break;
       case "s": screenshot(); break;
       case "h": toggleUI(); break;
+      case "l": $("btnLed").click(); break;
       case "g": $("btnGlyphs").click(); break;
       case "m": $("btnAudio").click(); break;
       case "a": $("btnAuto").click(); break;

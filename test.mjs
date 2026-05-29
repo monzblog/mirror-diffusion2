@@ -15,7 +15,7 @@ const server = createServer(async (req, res) => {
 await new Promise(r => server.listen(8099, r));
 
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--ignore-gpu-blocklist"] });
-const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
 
 const errors = [];
 page.on("console", m => { if (m.type() === "error") errors.push("console.error: " + m.text()); });
@@ -30,8 +30,10 @@ const glInfo = await page.evaluate(() => {
   return { hasGL2: !!gl, noglShown: !document.getElementById("nogl").hidden };
 });
 
-// enter the artwork, let it render a few frames
+// enter the artwork, hide UI, let it render
 await page.click("#enterBtn");
+await page.waitForTimeout(800);
+await page.keyboard.press("h");        // hide UI for a clean capture
 await page.waitForTimeout(1500);
 
 // sample pixels to confirm non-black, evolving render

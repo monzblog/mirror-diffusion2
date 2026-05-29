@@ -28,8 +28,8 @@ uniform float u_swirl;     // 渦の強さ
 uniform float u_irid;      // 発色
 uniform float u_warp;      // マーブルのうねり
 uniform float u_mirror;    // 0..1 縦軸対称
-uniform float u_pillar;    // 柱の半幅(画面高基準)
-uniform float u_led;       // LEDドット 0/1
+uniform float u_pillar;    // ズーム(柱モード時は半幅)
+uniform float u_fill;      // 1:全画面 0:縦柱
 uniform float u_phase;     // 0..1 テトラレンマ相
 uniform float u_seed;      // 宇宙のシード
 
@@ -84,16 +84,21 @@ void main(){
   // 画面座標 (高さ基準, 中心0)
   vec2 P = vec2((gl_FragCoord.x/res.x - 0.5)*aspect, (gl_FragCoord.y/res.y - 0.5));
 
-  // --- 縦柱マスク (黒地に一本の柱) ---
-  float halfW = u_pillar;
-  float soft = 0.006;
-  float inside = smoothstep(halfW+soft, halfW-soft, abs(P.x));
-  if(inside <= 0.0015){ fragColor = vec4(0.0,0.0,0.0,1.0); return; }
-
   float t = u_time * u_speed;
 
-  // 柱内の作品座標 (縦長)。x:-1..1, y:幅基準で縦に長い
-  vec2 uv = P / halfW;
+  // --- 作品座標 ---
+  float zoom = u_pillar;          // スケール(共通)
+  float inside;                   // 描画領域(柱モードで縁を黒に)
+  if(u_fill > 0.5){
+    inside = 1.0;                 // 全画面: 余白なく全面に広げる
+  } else {
+    float soft = 0.006;
+    inside = smoothstep(zoom+soft, zoom-soft, abs(P.x));   // 縦柱
+    if(inside <= 0.0015){ fragColor = vec4(0.0,0.0,0.0,1.0); return; }
+  }
+
+  // x も y も同一スケール(歪みなし)。y は縦に長く取られる。
+  vec2 uv = P / zoom;
   uv += 0.05 * u_mouse;
 
   // 縦軸対称 (万華鏡/ロールシャッハ)
@@ -177,17 +182,14 @@ void main(){
   col *= mix(0.45, 1.12, presence);
   col = mix(vec3(dot(col,vec3(0.299,0.587,0.114))), col, 0.6+0.4*presence);
 
-  // --- LEDドットの粒状感 ---
-  if(u_led > 0.5){
-    float ledPx = max(2.5, res.y/190.0);
-    vec2 gd = fract(gl_FragCoord.xy/ledPx) - 0.5;
-    float dotm = smoothstep(0.58, 0.20, length(gd));
-    col *= mix(0.64, 1.05, dotm);
+  // 縁の処理: 全画面はやわらかな周辺減光、縦柱は上下端を締める
+  float vig;
+  if(u_fill > 0.5){
+    vig = smoothstep(1.5, 0.35, length(P));        // 全画面の周辺減光
+  } else {
+    vig = smoothstep(0.52, 0.40, abs(P.y));        // 柱の上下端
   }
-
-  // 柱の上下フェードと縁
-  float yf = smoothstep(0.52, 0.40, abs(P.y));    // 上下端を少し締める
-  col *= inside * (0.6 + 0.4*yf);
+  col *= inside * (0.62 + 0.38*vig);
 
   // 仕上げ: トーンマップ + グレイン
   col += (hash1(gl_FragCoord.xy + fract(u_time)) - 0.5) * 0.02;

@@ -15,7 +15,7 @@ const server = createServer(async (req, res) => {
 await new Promise(r => server.listen(8099, r));
 
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--ignore-gpu-blocklist"] });
-const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 
 const errors = [];
 page.on("console", m => { if (m.type() === "error") errors.push("console.error: " + m.text()); });

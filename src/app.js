@@ -50,14 +50,14 @@
   gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
 
   const U = {};
-  ["u_res","u_time","u_mouse","u_speed","u_swirl","u_irid","u_warp","u_mirror","u_pillar","u_led","u_phase","u_seed"]
+  ["u_res","u_time","u_mouse","u_speed","u_swirl","u_irid","u_warp","u_mirror","u_pillar","u_fill","u_phase","u_seed"]
     .forEach(n => U[n] = gl.getUniformLocation(prog, n));
 
   // ---------- 状態 ----------
   const state = {
     speed: 0.5, swirl: 1.0, irid: 1.0, warp: 1.0, mirror: 0.0, pillar: 0.16,
     quality: 1.0, seed: Math.random() * 1000,
-    led: true, glyphs: false, audio: false, auto: true, paused: false,
+    fill: true, glyphs: false, audio: false, auto: true, paused: false,
     phase: 1.0,
   };
   // 自律変容: テトラレンマ相をゆっくり巡る (有→亦有亦無→無→非有非無→…)
@@ -135,7 +135,7 @@
     gl.uniform1f(U.u_warp, state.warp);
     gl.uniform1f(U.u_mirror, state.mirror);
     gl.uniform1f(U.u_pillar, state.pillar);
-    gl.uniform1f(U.u_led, state.led ? 1.0 : 0.0);
+    gl.uniform1f(U.u_fill, state.fill ? 1.0 : 0.0);
     gl.uniform1f(U.u_phase, state.phase);
     gl.uniform1f(U.u_seed, state.seed);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -169,9 +169,10 @@
 
   GlyphLayer.setEnabled(state.glyphs);   // 既定は OFF (実物は記号を出さない)
 
-  $("btnLed").addEventListener("click", e => {
-    state.led = !state.led;
-    setToggle(e.currentTarget, state.led);
+  $("btnFill").addEventListener("click", e => {
+    state.fill = !state.fill;
+    setToggle(e.currentTarget, state.fill);
+    e.currentTarget.textContent = state.fill ? "全画面 ▣" : "縦柱 ▯";
   });
   $("btnGlyphs").addEventListener("click", e => {
     state.glyphs = !state.glyphs;
@@ -239,7 +240,7 @@
       case "n": state.seed = Math.random() * 1000; break;
       case "s": screenshot(); break;
       case "h": toggleUI(); break;
-      case "l": $("btnLed").click(); break;
+      case "l": $("btnFill").click(); break;
       case "g": $("btnGlyphs").click(); break;
       case "m": $("btnAudio").click(); break;
       case "a": $("btnAuto").click(); break;

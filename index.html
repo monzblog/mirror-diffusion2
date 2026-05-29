@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#000000" />
+<title>リキッドユニバース — Liquid Universe</title>
+<meta name="description" content="落合陽一『リキッドユニバース』に着想を得た、割れた界面が液体のように変容しつづける計算機自然のジェネラティブ・アート。家で流し続けるための作品アプリ。" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- 主映像: 割れた界面の流体変容 (WebGL) -->
+  <canvas id="gl" aria-label="Liquid Universe generative artwork"></canvas>
+  <!-- 記号の破片: 立ち上がり、ほどけ、還る (2D overlay) -->
+  <canvas id="glyphs" aria-hidden="true"></canvas>
+
+  <!-- 作品タイトル (自動でフェード) -->
+  <header id="title" class="overlay">
+    <div class="title-jp">リキッドユニバース</div>
+    <div class="title-en">Liquid&nbsp;Universe</div>
+    <div class="title-sub">割れた界面の変容 — 計算機自然 / Digital&nbsp;Nature</div>
+    <div class="title-state" id="stateLabel">有</div>
+  </header>
+
+  <!-- 操作パネル (Hで隠す / 無操作で自動的に消える) -->
+  <aside id="panel" class="overlay">
+    <div class="panel-head">
+      <span class="panel-title">CONTROLS</span>
+      <button class="panel-close" id="panelClose" title="閉じる (H)">×</button>
+    </div>
+
+    <label class="ctrl">
+      <span>流速 <em>Flow</em></span>
+      <input type="range" id="speed" min="0" max="2" step="0.001" value="0.55" />
+    </label>
+    <label class="ctrl">
+      <span>亀裂 <em>Cracks</em></span>
+      <input type="range" id="crack" min="0" max="1.5" step="0.001" value="0.85" />
+    </label>
+    <label class="ctrl">
+      <span>虹彩 <em>Iridescence</em></span>
+      <input type="range" id="irid" min="0" max="1.6" step="0.001" value="1.0" />
+    </label>
+    <label class="ctrl">
+      <span>うねり <em>Liquidity</em></span>
+      <input type="range" id="warp" min="0" max="1.6" step="0.001" value="1.0" />
+    </label>
+    <label class="ctrl">
+      <span>密度 <em>Scale</em></span>
+      <input type="range" id="scale" min="0.6" max="3.0" step="0.001" value="1.5" />
+    </label>
+    <label class="ctrl">
+      <span>解像度 <em>Render</em></span>
+      <input type="range" id="quality" min="0.4" max="1.5" step="0.05" value="1.0" />
+    </label>
+
+    <div class="ctrl-row">
+      <button id="btnGlyphs" class="toggle on" title="記号の破片 (G)">記号 ◑</button>
+      <button id="btnAudio" class="toggle" title="環境音 (M)">環境音 ◐</button>
+      <button id="btnAuto" class="toggle on" title="自律変容 (A)">自律 ∞</button>
+    </div>
+    <div class="ctrl-row">
+      <button id="btnSeed" title="別の宇宙へ (N)">↻ 新しい宇宙</button>
+      <button id="btnShot" title="保存 (S)">⤓ 保存</button>
+    </div>
+    <div class="ctrl-row">
+      <button id="btnFull" title="全画面 (F)">⤢ 全画面</button>
+      <button id="btnPause" title="停止/再生 (Space)">⏸ 停止</button>
+    </div>
+    <div class="hint">
+      F:全画面 ・ Space:停止 ・ N:新宇宙 ・ S:保存 ・ H:UI ・ G:記号 ・ M:音
+    </div>
+  </aside>
+
+  <!-- 起動オーバーレイ -->
+  <div id="enter" class="enter">
+    <div class="enter-inner">
+      <div class="enter-jp">リキッドユニバース</div>
+      <div class="enter-en">Liquid Universe</div>
+      <p class="enter-desc">
+        割れた界面が液体のように、終わりなく変容する。<br/>
+        物質と情報の境界が溶け、ひとつの宇宙が生まれる瞬間を眺めつづける作品です。
+      </p>
+      <button id="enterBtn" class="enter-btn">作品をひらく</button>
+      <p class="enter-foot">落合陽一『リキッドユニバース』へのオマージュ / 計算機自然</p>
+    </div>
+  </div>
+
+  <div id="nogl" class="nogl" hidden>
+    お使いのブラウザは WebGL2 に対応していません。<br/>
+    最新の Chrome / Edge / Safari / Firefox でお試しください。
+  </div>
+
+  <script src="src/shaders.js"></script>
+  <script src="src/glyphs.js"></script>
+  <script src="src/audio.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>

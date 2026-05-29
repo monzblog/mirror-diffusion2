@@ -8,14 +8,36 @@
   "use strict";
 
   const cv = document.getElementById("gl");
-  const gl = cv.getContext("webgl2", {
-    antialias: false, alpha: false, depth: false, stencil: false,
-    powerPreference: "high-performance", preserveDrawingBuffer: true,
+  const enterEl = document.getElementById("enter");
+  const noglEl = document.getElementById("nogl");
+
+  // 「開く」は初期化の成否に関わらず必ず閉じられるよう、最初に独立して配線する。
+  // (シェーダー失敗などで以降の初期化が中断しても、オーバーレイは閉じられる)
+  const dismissEnter = () => {
+    enterEl.classList.add("gone");
+    setTimeout(() => { try { enterEl.style.display = "none"; } catch (_) {} }, 1500);
+  };
+  enterEl.addEventListener("click", dismissEnter);   // ボタン含めどこでも閉じる
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === "Escape" || e.key === " ") dismissEnter();
   });
 
+  function fail(html){
+    noglEl.innerHTML = html;
+    noglEl.hidden = false;
+  }
+
+  const glOpts = { antialias: false, alpha: false, depth: false, stencil: false,
+                   preserveDrawingBuffer: true };
+  // まず高性能GPU指定、ダメなら既定属性でも試す(ハイブリッドGPU機対策)
+  const gl = cv.getContext("webgl2", { ...glOpts, powerPreference: "high-performance" })
+          || cv.getContext("webgl2", glOpts)
+          || cv.getContext("webgl2");
+
   if (!gl){
-    document.getElementById("nogl").hidden = false;
-    document.getElementById("enter").style.display = "none";
+    fail("お使いのブラウザ/環境は <b>WebGL2</b> に対応していません。<br/>" +
+         "最新の Chrome / Edge / Safari / Firefox でお試しください。<br/>" +
+         "（Safari は環境設定→詳細→「WebGL」、社用PC等ではGPUが無効な場合があります）");
     return;
   }
 
@@ -25,17 +47,27 @@
     gl.shaderSource(s, src);
     gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)){
-      console.error(gl.getShaderInfoLog(s), src);
-      throw new Error("shader compile failed");
+      const log = gl.getShaderInfoLog(s) || "(no log)";
+      console.error(log, src);
+      throw new Error(log);
     }
     return s;
   }
-  const prog = gl.createProgram();
-  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT_SRC));
-  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG_SRC));
-  gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)){
-    console.error(gl.getProgramInfoLog(prog));
+  let prog;
+  try {
+    prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT_SRC));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG_SRC));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)){
+      throw new Error("link error: " + (gl.getProgramInfoLog(prog) || "(no log)"));
+    }
+  } catch (err){
+    fail("描画エンジン(シェーダー)の初期化に失敗しました。<br/><br/>" +
+         "<code style='font-size:11px;color:#ff9b9b;white-space:pre-wrap;text-align:left;display:inline-block;max-width:80vw'>" +
+         String(err && err.message || err).slice(0, 600) + "</code><br/><br/>" +
+         "お手数ですが、この内容とブラウザ名をお知らせください。");
+    return;
   }
   gl.useProgram(prog);
 

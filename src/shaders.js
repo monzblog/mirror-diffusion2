@@ -105,9 +105,9 @@ void main(){
   uv.x = mix(uv.x, abs(uv.x), clamp(u_mirror,0.0,1.0));
 
   // --- 渦(ブラックホール)の中心: 縦に連なり、ゆっくり漂う ---
-  vec2 c0 = vec2(0.08*sin(t*0.30),          -2.05 + 0.28*sin(t*0.21));
-  vec2 c1 = vec2(-0.12*sin(t*0.25+1.0),      0.00 + 0.40*sin(t*0.17+2.0));
-  vec2 c2 = vec2(0.14*sin(t*0.20+2.0),       2.05 + 0.30*sin(t*0.23+4.0));
+  vec2 c0 = vec2(0.10*sin(t*0.47),          -2.05 + 0.30*sin(t*0.34));
+  vec2 c1 = vec2(-0.14*sin(t*0.41+1.0),      0.00 + 0.44*sin(t*0.29+2.0));
+  vec2 c2 = vec2(0.16*sin(t*0.36+2.0),       2.05 + 0.34*sin(t*0.38+4.0));
   vec2 cen[3]; cen[0]=c0; cen[1]=c1; cen[2]=c2;
   float dir[3]; dir[0]=1.0; dir[1]=-1.0; dir[2]=1.0;
 
@@ -129,27 +129,27 @@ void main(){
     accret += smoothstep(cr*1.85, cr*1.12, r) * smoothstep(cr*0.92, cr*1.12, r);
   }
 
-  // --- 絵画的マーブル (ドメインワープした fbm) ---
+  // --- 絵画的マーブル (ドメインワープした fbm)。本物に寄せて速く churn ---
   vec2 m = w * 1.7;
-  float f1 = fbm(m + vec2(0.0, 0.10*t));
-  float f2 = fbm(m + vec2(5.2, 1.3) - 0.08*t);
+  float f1 = fbm(m + vec2(0.0, 0.32*t));
+  float f2 = fbm(m + vec2(5.2, 1.3) - 0.27*t);
   vec2 wq = vec2(f1, f2) - 0.5;
   m += u_warp * 1.6 * wq;
-  float base = fbm(m*1.25 + 2.5*wq + 0.05*t);
-  float det  = fbm(m*3.6 - 0.04*t);
-  float fine = fbm(m*8.0 + 0.02*t);
+  float base = fbm(m*1.25 + 2.5*wq + 0.18*t);
+  float det  = fbm(m*3.6 - 0.14*t);
+  float fine = fbm(m*8.0 + 0.09*t);
 
   // 色相を駆動するスカラー
   float tv = base*0.85 + det*0.30 + fine*0.12 + 0.12*length(w);
 
-  // 相をゆっくり巡るムード
-  float moodIdx = u_seed*0.27 + t*0.025 + 0.5*base;
+  // 相を巡るムード(やや速め)
+  float moodIdx = u_seed*0.27 + t*0.06 + 0.5*base;
   vec3 col = mood(moodIdx, tv);
 
   // 明暗(厚み)とハイライト
   float lum = base*0.7 + det*0.3;
-  col *= 0.45 + 0.9*lum;
-  col += mood(moodIdx+0.7, fine) * pow(max(det,0.0),2.0) * 0.5;   // 上層の光
+  col *= 0.62 + 1.05*lum;
+  col += mood(moodIdx+0.7, fine) * pow(max(det,0.0),2.0) * 0.7;   // 上層の光
 
   // 流れに沿う繊維(渦の腕/葉脈/花弁の筋)
   float vein = pow(1.0 - abs(2.0*fract(base*4.0 + det*1.5) - 1.0), 10.0);
@@ -177,10 +177,10 @@ void main(){
   float g = dot(col, vec3(0.299,0.587,0.114));
   col = mix(vec3(g), col, clamp(0.55 + 0.6*u_irid, 0.0, 1.6));
 
-  // --- テトラレンマの相転移 (明度/彩度の呼吸) ---
+  // --- テトラレンマの相転移 (明度/彩度の呼吸。暗くしすぎない) ---
   float presence = smoothstep(0.0,1.0,u_phase);
-  col *= mix(0.45, 1.12, presence);
-  col = mix(vec3(dot(col,vec3(0.299,0.587,0.114))), col, 0.6+0.4*presence);
+  col *= mix(0.78, 1.18, presence);
+  col = mix(vec3(dot(col,vec3(0.299,0.587,0.114))), col, 0.78+0.22*presence);
 
   // 縁の処理: 全画面はやわらかな周辺減光、縦柱は上下端を締める
   float vig;
@@ -191,10 +191,11 @@ void main(){
   }
   col *= inside * (0.62 + 0.38*vig);
 
-  // 仕上げ: トーンマップ + グレイン
+  // 仕上げ: 露出↑ + トーンマップ + グレイン (発光感を強める)
   col += (hash1(gl_FragCoord.xy + fract(u_time)) - 0.5) * 0.02;
-  col = col / (col + vec3(0.8));
-  col = pow(max(col,0.0), vec3(0.85));
+  col *= 1.5;                                   // 露出
+  col = col / (col + vec3(0.72));               // やわらかな圧縮
+  col = pow(max(col,0.0), vec3(0.78));          // ミッドを持ち上げる
 
   fragColor = vec4(col, 1.0);
 }

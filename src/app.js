@@ -87,7 +87,7 @@
 
   // ---------- 状態 ----------
   const state = {
-    speed: 0.5, swirl: 1.0, irid: 1.0, warp: 1.0, mirror: 0.0, pillar: 0.16,
+    speed: 1.0, swirl: 1.0, irid: 1.15, warp: 1.0, mirror: 0.0, pillar: 0.16,
     quality: 1.0, seed: Math.random() * 1000,
     fill: true, glyphs: false, audio: false, auto: true, paused: false,
     phase: 1.0,
@@ -100,7 +100,7 @@
     { p: 0.55, label: "非有非無" },    // 立ち上がり自体が宙吊り
   ];
   let phaseClock = 0;
-  const PHASE_DUR = 26; // 各相のおおよその秒数
+  const PHASE_DUR = 15; // 各相のおおよその秒数
 
   // ---------- 解像度 ----------
   let mouse = [0, 0], mouseTarget = [0, 0];

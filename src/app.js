@@ -144,9 +144,10 @@
       const lbl = f < 0.5 ? STATES[i].label : STATES[j].label;
       if (lbl !== curLabel){ curLabel = lbl; stateLabel.textContent = lbl; }
 
-      // 一部の相でのみ左右対称が立ち上がる(実物の万華鏡的フレームを再現)
-      const raw = Math.sin(phaseClock * 0.06 + 1.3);
-      const mv = Math.max(0, (raw - 0.55) / 0.4);   // 多くの時間は0、時折対称に
+      // 普段は非対称(写真1〜3)。時折だけ左右対称が立ち上がる(写真4,5)。
+      // 起動直後は非対称から始まるよう位相0で mv=0 になる式にする。
+      const raw = Math.sin(phaseClock * 0.045);
+      const mv = Math.max(0, (raw - 0.72) / 0.28);   // sin>0.72 のときだけ ≒全体の1/4
       state.mirror = mv * mv;
       $("mirror").value = state.mirror;
     }
